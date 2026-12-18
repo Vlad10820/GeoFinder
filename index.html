@@ -15,7 +15,7 @@ const CONFIG = {
   ROUNDS: 5
 };
 </script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
 <style>
 :root{--g:#00463c;--g2:#00362f;--lime:#e6f5c8;--coral:#ff6f59}
 *{box-sizing:border-box}
@@ -260,7 +260,6 @@ const store = {
   del(k){ try { localStorage.removeItem(k) } catch(e){} }
 };
 const COLORS = ['#ff6f59','#4cc9f0','#ffd166','#c77dff'];
-const PEER_PREFIX = 'geoguess-mp-v1-';
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 /* ===================== Sound effects ===================== */
@@ -392,57 +391,122 @@ const AREAS = [
   [59,5,69,25,1],[4,-76,11,-72,1],[35,126,38,129,1]
 ];
 const totalW = AREAS.reduce((s,a)=>s+a[4],0);
-const CITIES = [
-  ['London','UK',51.507,-0.128],['Manchester','UK',53.48,-2.242],['Edinburgh','UK',55.953,-3.189],['Dublin','Ireland',53.35,-6.26],
-  ['Paris','France',48.857,2.352],['Lyon','France',45.764,4.835],['Marseille','France',43.296,5.37],
-  ['Berlin','Germany',52.52,13.405],['Munich','Germany',48.137,11.576],['Hamburg','Germany',53.551,9.994],
-  ['Madrid','Spain',40.417,-3.704],['Barcelona','Spain',41.387,2.17],['Seville','Spain',37.389,-5.984],['Valencia','Spain',39.47,-0.376],
-  ['Lisbon','Portugal',38.722,-9.139],['Porto','Portugal',41.158,-8.629],
-  ['Rome','Italy',41.903,12.496],['Milan','Italy',45.464,9.19],['Naples','Italy',40.852,14.268],['Florence','Italy',43.769,11.256],
-  ['Amsterdam','Netherlands',52.37,4.895],['Brussels','Belgium',50.85,4.352],['Zurich','Switzerland',47.377,8.541],
-  ['Vienna','Austria',48.208,16.373],['Prague','Czechia',50.075,14.438],['Bratislava','Slovakia',48.149,17.107],
-  ['Budapest','Hungary',47.498,19.04],['Warsaw','Poland',52.23,21.012],['Kraków','Poland',50.065,19.945],
-  ['Bucharest','Romania',44.426,26.103],['Cluj-Napoca','Romania',46.771,23.624],['Iași','Romania',47.159,27.601],
-  ['Sofia','Bulgaria',42.698,23.322],['Belgrade','Serbia',44.787,20.457],['Zagreb','Croatia',45.815,15.982],['Ljubljana','Slovenia',46.056,14.506],
-  ['Athens','Greece',37.984,23.728],['Istanbul','Turkey',41.008,28.978],
-  ['Copenhagen','Denmark',55.676,12.568],['Stockholm','Sweden',59.329,18.069],['Oslo','Norway',59.914,10.752],['Helsinki','Finland',60.17,24.938],
-  ['Reykjavík','Iceland',64.147,-21.942],['Tallinn','Estonia',59.437,24.754],['Riga','Latvia',56.949,24.105],['Vilnius','Lithuania',54.687,25.28],
-  ['Kyiv','Ukraine',50.45,30.524],['Moscow','Russia',55.756,37.617],['Saint Petersburg','Russia',59.934,30.336],
-  ['New York','USA',40.713,-74.006],['Los Angeles','USA',34.052,-118.244],['Chicago','USA',41.878,-87.63],['San Francisco','USA',37.775,-122.419],
-  ['Miami','USA',25.762,-80.192],['Seattle','USA',47.606,-122.332],['Boston','USA',42.36,-71.059],['Washington','USA',38.907,-77.037],
-  ['Houston','USA',29.76,-95.37],['New Orleans','USA',29.951,-90.072],['Las Vegas','USA',36.17,-115.14],['Denver','USA',39.739,-104.99],['Atlanta','USA',33.749,-84.388],
-  ['Toronto','Canada',43.653,-79.383],['Montreal','Canada',45.502,-73.567],['Vancouver','Canada',49.283,-123.121],
-  ['Mexico City','Mexico',19.433,-99.133],['Guadalajara','Mexico',20.659,-103.349],
-  ['São Paulo','Brazil',-23.551,-46.633],['Rio de Janeiro','Brazil',-22.907,-43.173],['Buenos Aires','Argentina',-34.604,-58.382],
-  ['Santiago','Chile',-33.449,-70.669],['Lima','Peru',-12.046,-77.043],['Bogotá','Colombia',4.711,-74.072],['Medellín','Colombia',6.244,-75.581],
-  ['Montevideo','Uruguay',-34.901,-56.164],['Quito','Ecuador',-0.181,-78.468],
-  ['Tokyo','Japan',35.682,139.759],['Osaka','Japan',34.694,135.502],['Kyoto','Japan',35.012,135.768],
-  ['Seoul','South Korea',37.567,126.978],['Busan','South Korea',35.18,129.075],['Taipei','Taiwan',25.033,121.565],['Hong Kong','Hong Kong',22.32,114.17],
-  ['Singapore','Singapore',1.29,103.852],['Bangkok','Thailand',13.756,100.502],['Kuala Lumpur','Malaysia',3.139,101.687],
-  ['Jakarta','Indonesia',-6.208,106.846],['Manila','Philippines',14.6,120.984],
-  ['Dubai','UAE',25.205,55.271],['Tel Aviv','Israel',32.085,34.781],['Mumbai','India',19.076,72.878],['Bengaluru','India',12.972,77.595],
-  ['Sydney','Australia',-33.869,151.209],['Melbourne','Australia',-37.814,144.963],['Brisbane','Australia',-27.47,153.026],['Perth','Australia',-31.95,115.86],
-  ['Auckland','New Zealand',-36.848,174.763],['Wellington','New Zealand',-41.287,174.776],
-  ['Cape Town','South Africa',-33.925,18.424],['Johannesburg','South Africa',-26.204,28.047],['Nairobi','Kenya',-1.292,36.822],
-  ['Accra','Ghana',5.604,-0.187],['Dakar','Senegal',14.716,-17.467]
+// Countries with good Street View, and their cities: [city, lat, lng]
+const COUNTRIES = [
+  ['UK',[['London',51.507,-0.128],['Manchester',53.48,-2.242],['Edinburgh',55.953,-3.189],['Glasgow',55.864,-4.252],['Birmingham',52.486,-1.89],['Liverpool',53.408,-2.991]]],
+  ['Ireland',[['Dublin',53.35,-6.26],['Cork',51.898,-8.471],['Galway',53.271,-9.057]]],
+  ['France',[['Paris',48.857,2.352],['Lyon',45.764,4.835],['Marseille',43.296,5.37],['Bordeaux',44.838,-0.579],['Toulouse',43.605,1.444],['Nice',43.71,7.262],['Lille',50.629,3.057]]],
+  ['Germany',[['Berlin',52.52,13.405],['Munich',48.137,11.576],['Hamburg',53.551,9.994],['Cologne',50.938,6.96],['Frankfurt',50.11,8.682],['Leipzig',51.34,12.375]]],
+  ['Spain',[['Madrid',40.417,-3.704],['Barcelona',41.387,2.17],['Seville',37.389,-5.984],['Valencia',39.47,-0.376],['Bilbao',43.263,-2.935],['Málaga',36.721,-4.421]]],
+  ['Portugal',[['Lisbon',38.722,-9.139],['Porto',41.158,-8.629],['Faro',37.019,-7.93],['Coimbra',40.211,-8.429]]],
+  ['Italy',[['Rome',41.903,12.496],['Milan',45.464,9.19],['Naples',40.852,14.268],['Florence',43.769,11.256],['Turin',45.07,7.687],['Bologna',44.494,11.343],['Palermo',38.116,13.361]]],
+  ['Netherlands',[['Amsterdam',52.37,4.895],['Rotterdam',51.924,4.478],['Utrecht',52.091,5.122],['Groningen',53.219,6.567]]],
+  ['Belgium',[['Brussels',50.85,4.352],['Antwerp',51.219,4.402],['Ghent',51.054,3.717]]],
+  ['Luxembourg',[['Luxembourg',49.611,6.13]]],
+  ['Switzerland',[['Zurich',47.377,8.541],['Geneva',46.204,6.143],['Bern',46.948,7.447]]],
+  ['Austria',[['Vienna',48.208,16.373],['Graz',47.071,15.439],['Salzburg',47.809,13.055]]],
+  ['Czechia',[['Prague',50.075,14.438],['Brno',49.195,16.608],['Ostrava',49.835,18.282]]],
+  ['Slovakia',[['Bratislava',48.149,17.107],['Košice',48.716,21.261]]],
+  ['Hungary',[['Budapest',47.498,19.04],['Debrecen',47.531,21.627],['Szeged',46.253,20.141]]],
+  ['Poland',[['Warsaw',52.23,21.012],['Kraków',50.065,19.945],['Gdańsk',54.352,18.646],['Wrocław',51.108,17.039],['Poznań',52.406,16.925]]],
+  ['Romania',[['Bucharest',44.426,26.103],['Cluj-Napoca',46.771,23.624],['Iași',47.159,27.601],['Timișoara',45.749,21.227],['Brașov',45.657,25.601],['Constanța',44.16,28.635],['Suceava',47.651,26.255]]],
+  ['Bulgaria',[['Sofia',42.698,23.322],['Plovdiv',42.135,24.745],['Varna',43.214,27.915]]],
+  ['Serbia',[['Belgrade',44.787,20.457],['Novi Sad',45.267,19.833]]],
+  ['Croatia',[['Zagreb',45.815,15.982],['Split',43.508,16.44]]],
+  ['Slovenia',[['Ljubljana',46.056,14.506],['Maribor',46.554,15.646]]],
+  ['Montenegro',[['Podgorica',42.441,19.263]]],
+  ['North Macedonia',[['Skopje',41.998,21.425]]],
+  ['Albania',[['Tirana',41.327,19.819]]],
+  ['Greece',[['Athens',37.984,23.728],['Thessaloniki',40.64,22.944]]],
+  ['Turkey',[['Istanbul',41.008,28.978],['Ankara',39.933,32.86],['Izmir',38.423,27.143],['Antalya',36.897,30.713]]],
+  ['Denmark',[['Copenhagen',55.676,12.568],['Aarhus',56.163,10.204]]],
+  ['Sweden',[['Stockholm',59.329,18.069],['Gothenburg',57.709,11.975],['Malmö',55.605,13.004]]],
+  ['Norway',[['Oslo',59.914,10.752],['Bergen',60.391,5.322],['Trondheim',63.431,10.395]]],
+  ['Finland',[['Helsinki',60.17,24.938],['Tampere',61.498,23.761],['Turku',60.452,22.267]]],
+  ['Iceland',[['Reykjavík',64.147,-21.942],['Akureyri',65.683,-18.091]]],
+  ['Estonia',[['Tallinn',59.437,24.754],['Tartu',58.378,26.729]]],
+  ['Latvia',[['Riga',56.949,24.105]]],
+  ['Lithuania',[['Vilnius',54.687,25.28],['Kaunas',54.899,23.904]]],
+  ['Ukraine',[['Kyiv',50.45,30.524],['Lviv',49.84,24.03],['Odesa',46.482,30.723]]],
+  ['Russia',[['Moscow',55.756,37.617],['Saint Petersburg',59.934,30.336],['Kazan',55.796,49.108],['Yekaterinburg',56.838,60.597]]],
+  ['Malta',[['Valletta',35.899,14.514]]],
+  ['USA',[['New York',40.713,-74.006],['Los Angeles',34.052,-118.244],['Chicago',41.878,-87.63],['San Francisco',37.775,-122.419],['Miami',25.762,-80.192],['Seattle',47.606,-122.332],['Boston',42.36,-71.059],['Washington',38.907,-77.037],['Houston',29.76,-95.37],['New Orleans',29.951,-90.072],['Denver',39.739,-104.99],['Atlanta',33.749,-84.388],['Phoenix',33.448,-112.074],['Philadelphia',39.953,-75.165],['Dallas',32.777,-96.797],['Minneapolis',44.978,-93.265],['Nashville',36.163,-86.781],['San Diego',32.716,-117.161],['Las Vegas',36.17,-115.14]]],
+  ['Canada',[['Toronto',43.653,-79.383],['Montreal',45.502,-73.567],['Vancouver',49.283,-123.121],['Calgary',51.045,-114.072],['Ottawa',45.421,-75.697],['Quebec City',46.813,-71.208],['Halifax',44.649,-63.576]]],
+  ['Mexico',[['Mexico City',19.433,-99.133],['Guadalajara',20.659,-103.349],['Monterrey',25.686,-100.316],['Puebla',19.041,-98.206],['Mérida',20.967,-89.623]]],
+  ['Guatemala',[['Guatemala City',14.634,-90.507]]],
+  ['Costa Rica',[['San José',9.928,-84.091]]],
+  ['Panama',[['Panama City',8.983,-79.517]]],
+  ['Dominican Republic',[['Santo Domingo',18.486,-69.931]]],
+  ['Puerto Rico',[['San Juan',18.466,-66.106]]],
+  ['Colombia',[['Bogotá',4.711,-74.072],['Medellín',6.244,-75.581],['Cali',3.452,-76.532],['Cartagena',10.391,-75.479]]],
+  ['Ecuador',[['Quito',-0.181,-78.468],['Guayaquil',-2.17,-79.922]]],
+  ['Peru',[['Lima',-12.046,-77.043],['Arequipa',-16.409,-71.537],['Cusco',-13.532,-71.967]]],
+  ['Bolivia',[['La Paz',-16.5,-68.15],['Santa Cruz',-17.784,-63.182]]],
+  ['Chile',[['Santiago',-33.449,-70.669],['Valparaíso',-33.047,-71.612],['Concepción',-36.827,-73.05]]],
+  ['Argentina',[['Buenos Aires',-34.604,-58.382],['Córdoba',-31.42,-64.188],['Rosario',-32.944,-60.65],['Mendoza',-32.889,-68.845]]],
+  ['Uruguay',[['Montevideo',-34.901,-56.164]]],
+  ['Brazil',[['São Paulo',-23.551,-46.633],['Rio de Janeiro',-22.907,-43.173],['Brasília',-15.794,-47.882],['Salvador',-12.977,-38.501],['Curitiba',-25.428,-49.273],['Porto Alegre',-30.035,-51.218],['Recife',-8.047,-34.877],['Belo Horizonte',-19.917,-43.935]]],
+  ['Japan',[['Tokyo',35.682,139.759],['Osaka',34.694,135.502],['Kyoto',35.012,135.768],['Sapporo',43.062,141.354],['Fukuoka',33.59,130.402],['Nagoya',35.181,136.906],['Hiroshima',34.385,132.455]]],
+  ['South Korea',[['Seoul',37.567,126.978],['Busan',35.18,129.075],['Daegu',35.871,128.601],['Incheon',37.456,126.705]]],
+  ['Taiwan',[['Taipei',25.033,121.565],['Kaohsiung',22.627,120.301],['Taichung',24.148,120.674]]],
+  ['Hong Kong',[['Hong Kong',22.32,114.17]]],
+  ['Singapore',[['Singapore',1.29,103.852]]],
+  ['Thailand',[['Bangkok',13.756,100.502],['Chiang Mai',18.788,98.985],['Phuket',7.88,98.392]]],
+  ['Malaysia',[['Kuala Lumpur',3.139,101.687],['George Town',5.414,100.329],['Johor Bahru',1.492,103.741]]],
+  ['Indonesia',[['Jakarta',-6.208,106.846],['Bandung',-6.917,107.619],['Surabaya',-7.257,112.752],['Denpasar',-8.67,115.212],['Yogyakarta',-7.797,110.37]]],
+  ['Philippines',[['Manila',14.6,120.984],['Cebu City',10.316,123.885],['Davao',7.19,125.455]]],
+  ['Cambodia',[['Phnom Penh',11.556,104.928]]],
+  ['Sri Lanka',[['Colombo',6.927,79.861],['Kandy',7.291,80.634]]],
+  ['Bangladesh',[['Dhaka',23.81,90.412]]],
+  ['India',[['Mumbai',19.076,72.878],['Bengaluru',12.972,77.595],['Delhi',28.614,77.209],['Chennai',13.083,80.27],['Hyderabad',17.385,78.487]]],
+  ['Mongolia',[['Ulaanbaatar',47.886,106.906]]],
+  ['Kazakhstan',[['Almaty',43.222,76.851],['Astana',51.169,71.449]]],
+  ['Kyrgyzstan',[['Bishkek',42.875,74.57]]],
+  ['Israel',[['Tel Aviv',32.085,34.781],['Jerusalem',31.768,35.214],['Haifa',32.794,34.99]]],
+  ['Jordan',[['Amman',31.954,35.911]]],
+  ['UAE',[['Dubai',25.205,55.271],['Abu Dhabi',24.454,54.377]]],
+  ['Qatar',[['Doha',25.286,51.531]]],
+  ['Australia',[['Sydney',-33.869,151.209],['Melbourne',-37.814,144.963],['Brisbane',-27.47,153.026],['Perth',-31.95,115.86],['Adelaide',-34.929,138.601],['Hobart',-42.882,147.327],['Canberra',-35.281,149.13]]],
+  ['New Zealand',[['Auckland',-36.848,174.763],['Wellington',-41.287,174.776],['Christchurch',-43.532,172.637],['Queenstown',-45.031,168.663]]],
+  ['South Africa',[['Cape Town',-33.925,18.424],['Johannesburg',-26.204,28.047],['Durban',-29.858,31.022],['Pretoria',-25.747,28.229],['Gqeberha',-33.961,25.602]]],
+  ['Kenya',[['Nairobi',-1.292,36.822],['Mombasa',-4.043,39.668]]],
+  ['Ghana',[['Accra',5.604,-0.187],['Kumasi',6.688,-1.624]]],
+  ['Senegal',[['Dakar',14.716,-17.467]]],
+  ['Nigeria',[['Lagos',6.524,3.379],['Abuja',9.076,7.399]]],
+  ['Uganda',[['Kampala',0.347,32.582]]],
+  ['Rwanda',[['Kigali',-1.944,30.062]]],
+  ['Botswana',[['Gaborone',-24.628,25.923]]],
+  ['Namibia',[['Windhoek',-22.56,17.083]]],
+  ['Tunisia',[['Tunis',36.806,10.181]]],
+  ['Lesotho',[['Maseru',-29.31,27.478]]],
+  ['Eswatini',[['Mbabane',-26.305,31.136]]]
 ];
 function randomPoint(){
   let r = Math.random() * totalW, a;
   for (a of AREAS){ r -= a[4]; if (r <= 0) break; }
   return { lat: a[0] + Math.random()*(a[2]-a[0]), lng: a[1] + Math.random()*(a[3]-a[1]) };
 }
-// Random coordinates clustered around cities (bell curve: half within ~7 km of the centre)
-function cityPoint(){
-  const c = CITIES[Math.floor(Math.random() * CITIES.length)];
+// 1) pick a random country, 2) a random city in it, 3) a random spot around that city
+//    (bell curve: half within ~7 km of the centre, 90% within ~13 km, max 40 km)
+const randCountry = () => COUNTRIES[Math.floor(Math.random() * COUNTRIES.length)];
+function cityPoint(country){
+  const [cname, cities] = country;
+  const [name, lat, lng] = cities[Math.floor(Math.random() * cities.length)];
   const g = Math.sqrt(-2 * Math.log(1 - Math.random()));
   const d = Math.min(40, g * 6), ang = Math.random() * 2 * Math.PI;
-  return { c, d, p: { lat: c[2] + d/111 * Math.cos(ang), lng: c[3] + d/(111*Math.cos(c[2]*Math.PI/180)) * Math.sin(ang) } };
+  return { c:[name, cname, lat, lng], d, p: { lat: lat + d/111 * Math.cos(ang), lng: lng + d/(111*Math.cos(lat*Math.PI/180)) * Math.sin(ang) } };
 }
 async function findPano(mode){
+  const useCity = mode === 'cities' || (mode === 'mostly' && Math.random() < .8);
+  let country = null, tries = 0;
   for (let i = 0; i < 40; i++){
-    const useCity = mode === 'cities' || (mode === 'mostly' && Math.random() < .8);
     let loc, radius = 50000, place = null;
-    if (useCity){ const r = cityPoint(); loc = r.p; place = r.c; radius = r.d < 12 ? 1000 : 3000; }
+    if (useCity){
+      // stay in the same country for a few tries, so countries with less coverage still get their fair turn
+      if (!country || tries >= 6){ country = randCountry(); tries = 0; }
+      tries++;
+      const r = cityPoint(country); loc = r.p; place = r.c; radius = r.d < 12 ? 1000 : 3000;
+    }
     else loc = randomPoint();
     try {
       const { data } = await svc.getPanorama({ location: loc, radius,
@@ -557,44 +621,69 @@ renderScores();
 
 /* =====================================================================
    NETWORK
-   The player who creates the game is the HOST. The host picks the places,
-   collects everyone's guesses, works out the scores and sends results to all.
+   Everyone connects to a free public message server (MQTT over a normal
+   secure WebSocket), which works on every phone and network.
+   The player who creates the game is the HOST: the host picks the places,
+   collects guesses, works out the scores and sends results to everyone.
    Solo play uses the same host code with no network.
    ===================================================================== */
-const net = { role:'solo', peer:null, conns:new Map(), hostConn:null, code:'' };
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const NS = 'geofinder-v2/';
+const net = { role:'solo', client:null, code:'', hb:0, joinT:0, lastHost:0 };
 const me = { id:'me', name:'You' };
 let G = null;          // host-only game state
 let view = null;       // what every player knows: players, settings, current round
 let submitted = false, myTotal = 0, clock = 0, nextTimer = 0;
+const rid = () => Math.random().toString(36).slice(2, 10);
 
+function pub(topic, m){
+  try { if (net.client) net.client.publish(NS + net.code + topic, JSON.stringify(m), { qos:1 }); } catch(e){}
+}
 function broadcast(m){
-  if (net.role === 'host') net.conns.forEach(c => { try { c.send(m); } catch(e){} });
+  if (net.role === 'host'){
+    pub('/all', m);
+    if (G && ['lobby','start','round','reveal','final'].includes(m.t)) G.last = m;
+  }
   onMsg(m);
 }
+function sendTo(id, m){ pub('/c/' + id, m); }
 function toHost(m){
-  if (net.role === 'client'){ try { net.hostConn.send(m); } catch(e){} }
+  if (net.role === 'client') pub('/host', { ...m, from:me.id });
   else hostHandle(me.id, m);
 }
 function lobbyMsg(){ return { t:'lobby', code:net.code, players:G.players.map(({id,name,color}) => ({id,name,color})), settings:G.settings }; }
+function startMsg(){ return { t:'start', players:G.players.map(({id,name,color,total}) => ({id,name,color,total})), settings:G.settings }; }
 
 /* ---------- Host side ---------- */
 function newGame(settings){
-  G = { settings, players:[{ id:me.id, name:me.name, color:COLORS[0], total:0 }], started:false,
-        round:0, cur:null, guesses:{}, inRound:false, deadline:0, auto:0 };
+  G = { settings, players:[{ id:me.id, name:me.name, color:COLORS[0], total:0 }], started:false, over:false,
+        round:0, cur:null, guesses:{}, inRound:false, deadline:0, auto:0, last:null, seen:{} };
+}
+// Send a player who reconnected everything they need to catch up
+function syncPlayer(id){
+  if (!G.started){ sendTo(id, lobbyMsg()); return; }
+  sendTo(id, startMsg());
+  const l = G.last;
+  if (!l || l.t === 'start' || l.t === 'lobby') return;
+  if (l.t === 'round') sendTo(id, { ...l, time: l.time ? Math.max(5, l.time - Math.round((Date.now() - l.at) / 1000)) : 0 });
+  else sendTo(id, l);
 }
 function hostHandle(id, m){
-  if (!G || !m || typeof m !== 'object') return;
-  if (m.t === 'hello'){
-    const c = net.conns.get(id); if (!c) return;
-    if (G.started){ c.send({t:'error', msg:'That game has already started.'}); setTimeout(() => c.close(), 300); return; }
-    if (G.players.length >= G.settings.max){ c.send({t:'error', msg:'That game is full.'}); setTimeout(() => c.close(), 300); return; }
-    if (G.players.some(p => p.id === id)) return;
+  if (!G || !m || typeof m !== 'object' || typeof id !== 'string') return;
+  G.seen[id] = Date.now();
+  const known = G.players.some(p => p.id === id);
+  if (m.t === 'hello' || m.t === 'sync'){
+    if (known){ syncPlayer(id); return; }
+    if (m.t === 'sync') return;
+    if (G.started){ sendTo(id, {t:'error', msg:'That game has already started.'}); return; }
+    if (G.players.length >= G.settings.max){ sendTo(id, {t:'error', msg:'That game is full.'}); return; }
     const used = G.players.map(p => p.color);
     G.players.push({ id, name: String(m.name || 'Player').trim().slice(0,16) || 'Player', color: COLORS.find(c => !used.includes(c)), total:0 });
     broadcast(lobbyMsg());
   }
+  else if (m.t === 'leave'){ if (known) playerLeft(id); }
   else if (m.t === 'guess'){
-    if (!G.inRound || id in G.guesses || !G.players.some(p => p.id === id)) return;
+    if (!G.inRound || id in G.guesses || !known) return;
     const ok = typeof m.lat === 'number' && typeof m.lng === 'number' && isFinite(m.lat) && isFinite(m.lng);
     G.guesses[id] = ok ? { lat:m.lat, lng:m.lng } : null;
     broadcast({ t:'status', n:Object.keys(G.guesses).length, of:G.players.length });
@@ -603,17 +692,26 @@ function hostHandle(id, m){
   else if (m.t === 'next' && id === me.id){ hostNext(); }
 }
 function playerLeft(id){
-  net.conns.delete(id);
-  if (!G) return;
+  if (!G || id === me.id) return;
   const p = G.players.find(p => p.id === id);
-  G.players = G.players.filter(p => p.id !== id);
+  if (!p) return;
+  G.players = G.players.filter(q => q.id !== id);
   if (!G.started){ broadcast(lobbyMsg()); return; }
-  if (p) broadcast({ t:'left', name:p.name, players:G.players.map(({id,name,color,total}) => ({id,name,color,total})) });
-  if (G.inRound && G.players.every(p => p.id in G.guesses)) endRound();
+  broadcast({ t:'left', name:p.name, players:G.players.map(({id,name,color,total}) => ({id,name,color,total})) });
+  if (G.inRound && G.players.every(q => q.id in G.guesses)) endRound();
+}
+function hostBeat(){
+  if (net.role !== 'host' || !G) return;
+  pub('/all', { t:'hb' });
+  // in the lobby, remove players we haven't heard from in 45 seconds
+  if (!G.started){
+    const now = Date.now();
+    G.players.filter(p => p.id !== me.id && now - (G.seen[p.id] || now) > 45000).forEach(p => playerLeft(p.id));
+  }
 }
 async function hostStart(){
   G.started = true;
-  broadcast({ t:'start', players:G.players.map(({id,name,color}) => ({id,name,color})), settings:G.settings });
+  broadcast(startMsg());
   nextRound();
 }
 async function nextRound(){
@@ -622,14 +720,15 @@ async function nextRound(){
   let loc;
   try { loc = await findPano(G.settings.mode); }
   catch(e){ broadcast({ t:'error', msg:'Could not find a location. Please start a new game.' }); return; }
-  G.cur = { n:G.round, of:G.settings.rounds, time:G.settings.time, ...loc };
+  if (!G) return;
+  G.cur = { ...loc };                       // the answer stays with the host
   G.inRound = true;
-  broadcast({ t:'round', ...G.cur });
+  broadcast({ t:'round', n:G.round, of:G.settings.rounds, time:G.settings.time, pano:loc.pano, at:Date.now() });
   // the host waits a little longer than the timer, to allow for slow connections and loading
   if (G.settings.time) G.deadline = setTimeout(endRound, (G.settings.time + 6) * 1000);
 }
 function endRound(){
-  if (!G.inRound) return;
+  if (!G || !G.inRound) return;
   G.inRound = false; clearTimeout(G.deadline);
   const actual = { lat:G.cur.lat, lng:G.cur.lng };
   const results = G.players.map(p => {
@@ -641,96 +740,112 @@ function endRound(){
   if (net.role === 'host') G.auto = setTimeout(hostNext, 15000);
 }
 function hostNext(){
-  if (!G || G.inRound) return;
+  if (!G || G.inRound || G.over) return;
   clearTimeout(G.auto);
   if (G.round >= G.settings.rounds){
+    G.over = true;
     const standings = G.players.map(({id,name,color,total}) => ({id,name,color,total})).sort((a,b) => b.total - a.total);
     broadcast({ t:'final', standings });
-    G = null;
+    if (net.role === 'solo') G = null;
   } else nextRound();
 }
 
-/* ---------- Creating / joining ---------- */
-function makeCode(){ let s = ''; for (let i = 0; i < 5; i++) s += CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]; return s; }
+/* ---------- Connecting ---------- */
+function connectBroker(url){
+  return new Promise((res, rej) => {
+    let done = false;
+    const c = mqtt.connect(url, { clientId:'gf_' + rid(), clean:true, keepalive:30, reconnectPeriod:2000, connectTimeout:8000, protocolVersion:4 });
+    const t = setTimeout(() => { if (!done){ done = true; try { c.end(true); } catch(e){} rej(new Error('timeout')); } }, 9000);
+    c.once('connect', () => { if (!done){ done = true; clearTimeout(t); res(c); } });
+    c.on('error', () => {});
+  });
+}
+function parse(payload){ try { const m = JSON.parse(payload.toString()); return m && typeof m === 'object' ? m : null; } catch(e){ return null; } }
+function makeCode(){ let s = ''; for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]; return s; }
 function myName(){
   const n = $('nameIn').value.trim().slice(0,16);
   if (n) store.set('gg_name', n);
   return n;
 }
 function mpError(msg){ $('mpErr').textContent = msg; }
-function peerOK(){
-  if (typeof Peer === 'undefined'){ mpError('The multiplayer library did not load. Check your internet connection.'); return false; }
+function libOK(){
+  if (typeof mqtt === 'undefined'){ mpError('The multiplayer part did not load. Check your internet connection and reload the page.'); return false; }
   return true;
 }
-function createGame(tries = 0){
+let busyNet = false;
+async function createGame(){
   const name = myName(); if (!name){ mpError('Type your name first.'); $('nameIn').focus(); return; }
-  if (!peerOK()) return;
+  if (!libOK() || busyNet) return;
+  busyNet = true;
   mpError('Creating game…');
   leaveNet();
-  const code = makeCode();
-  const peer = new Peer(PEER_PREFIX + code, { debug:0 });
-  net.role = 'host'; net.peer = peer; net.code = code;
+  let c = null, idx = -1;
+  for (let i = 0; i < BROKERS.length && !c; i++){ try { c = await connectBroker(BROKERS[i]); idx = i; } catch(e){} }
+  busyNet = false;
+  if (!c){ mpError('Could not reach the game server. Check your internet connection and try again.'); return; }
+  const code = makeCode() + idx;           // last digit = which server the game is on
+  net.role = 'host'; net.client = c; net.code = code;
   me.id = 'host'; me.name = name;
-  keepAlive(peer); wakeOn();
-  peer.on('open', () => {
-    if (G) return;                 // 'open' fires again after a reconnect
-    newGame({ max:getPlayers(), time:getTime(), rounds:CONFIG.ROUNDS, mode });
-    mpError('');
-    show('lobby');
-    broadcast(lobbyMsg());
+  wakeOn();
+  c.subscribe(NS + code + '/host', { qos:1 });
+  c.on('message', (topic, payload) => {
+    const m = parse(payload);
+    if (m && typeof m.from === 'string' && m.from !== me.id) hostHandle(m.from.slice(0, 40), m);
   });
-  peer.on('connection', conn => {
-    net.conns.set(conn.peer, conn);
-    conn.on('data', d => hostHandle(conn.peer, d));
-    conn.on('close', () => playerLeft(conn.peer));
-    conn.on('error', () => playerLeft(conn.peer));
-  });
-  peer.on('error', err => {
-    if (err.type === 'unavailable-id' && tries < 3){ leaveNet(); createGame(tries + 1); return; }
-    if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error') return;   // keepAlive reconnects
-    if (net.role === 'host' && G && G.started) return;
-    mpError('Connection problem (' + (err.type || 'unknown') + '). Try again.');
-  });
+  newGame({ max:getPlayers(), time:getTime(), rounds:CONFIG.ROUNDS, mode });
+  mpError('');
+  show('lobby');
+  broadcast(lobbyMsg());
+  net.hb = setInterval(hostBeat, 4000);
 }
-function joinGame(){
+async function joinGame(){
   const name = myName(); if (!name){ mpError('Type your name first.'); $('nameIn').focus(); return; }
-  const code = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-  if (code.length !== 5){ mpError('Type the 5-letter game code.'); $('codeIn').focus(); return; }
-  if (!peerOK()) return;
-  mpError('Joining…');
+  let code = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (code.length !== 5){ mpError('Type the 5-character game code.'); $('codeIn').focus(); return; }
+  code = code.slice(0, 4) + code[4].replace('O', '0').replace(/[IL]/, '1');
+  const idx = +code[4];
+  if (!(code[4] >= '0' && code[4] <= '9') || !BROKERS[idx]){ mpError('That code doesn\'t look right. Check it and try again.'); return; }
+  if (!libOK() || busyNet) return;
+  busyNet = true;
+  mpError('Connecting…');
   leaveNet();
-  const peer = new Peer({ debug:0 });
-  net.role = 'client'; net.peer = peer; net.code = code; me.name = name;
-  keepAlive(peer); wakeOn();
-  let opened = false;
-  peer.on('open', id => {
-    if (opened) return;            // 'open' fires again after a reconnect
-    opened = true;
-    me.id = id;
-    mpError('Connecting to the game…');
-    const conn = peer.connect(PEER_PREFIX + code, { reliable:true, serialization:'json' });
-    net.hostConn = conn;
-    const timeout = setTimeout(() => { if (!view) { mpError('Could not connect. Make sure the host still has the game open on their screen, then try again. On mobile data, Wi-Fi may work better.'); leaveNet(); } }, 30000);
-    conn.on('open', () => { mpError('Joining…'); conn.send({ t:'hello', name }); });
-    conn.on('data', d => { clearTimeout(timeout); onMsg(d); });
-    conn.on('close', () => { if (net.role === 'client') lostHost(); });
+  let c;
+  try { c = await connectBroker(BROKERS[idx]); }
+  catch(e){ busyNet = false; mpError('Could not reach the game server. Check your internet connection and try again.'); return; }
+  busyNet = false;
+  net.role = 'client'; net.client = c; net.code = code;
+  me.id = 'p' + rid(); me.name = name;
+  wakeOn();
+  c.on('message', (topic, payload) => {
+    const m = parse(payload); if (!m) return;
+    net.lastHost = Date.now();
+    if (m.t !== 'hb') onMsg(m);
   });
-  peer.on('error', err => {
-    if (err.type === 'peer-unavailable'){ mpError('No game found with that code. Check the code, and make sure the host still has the game open.'); leaveNet(); }
-    else if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error'){ /* keepAlive reconnects */ }
-    else if (net.role === 'client' && view) lostHost();
-    else { mpError('Connection problem (' + (err.type || 'unknown') + '). Try again.'); leaveNet(); }
+  c.on('connect', () => { if (net.client === c && view) toHost({ t:'sync' }); });   // reconnected: catch up
+  net.lastHost = Date.now();
+  mpError('Joining…');
+  c.subscribe([NS + code + '/all', NS + code + '/c/' + me.id], { qos:1 }, () => {
+    toHost({ t:'hello', name });
+    const t0 = Date.now();
+    net.joinT = setInterval(() => {
+      if (view || net.client !== c){ clearInterval(net.joinT); return; }
+      if (Date.now() - t0 > 13000){ clearInterval(net.joinT); mpError('No game found with that code. Check the code, and make sure the host still has the game open.'); leaveNet(); return; }
+      toHost({ t:'hello', name });
+    }, 3000);
   });
-}
-// Phones pause pages in the background and drop the link to the PeerJS server.
-// Reconnect so the game code keeps working and players stay connected.
-function keepAlive(peer){
-  peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch(e){} }, 500); });
+  net.hb = setInterval(() => {
+    if (net.client !== c) return;
+    toHost({ t:'ping' });
+    if (view && !view.over && Date.now() - net.lastHost > 60000) lostHost('Lost the connection to the host.');
+  }, 5000);
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  const p = net.peer;
-  if (p && p.disconnected && !p.destroyed){ try { p.reconnect(); } catch(e){} }
+  const c = net.client;
+  if (c){
+    if (!c.connected){ try { c.reconnect(); } catch(e){} }
+    else if (net.role === 'client' && view) toHost({ t:'sync' });
+  }
   if (wakeWanted) wakeOn();
 });
 // Keep the screen awake during a game (iPhone iOS 16.4+, Android, most browsers)
@@ -741,15 +856,20 @@ async function wakeOn(){
 }
 function wakeOff(){ wakeWanted = false; try { wakeLock && wakeLock.release(); } catch(e){} wakeLock = null; }
 
-function lostHost(){
+function lostHost(msg){
   leaveNet(); stopRound();
-  goHome('The host left or the connection was lost.');
+  goHome(msg || 'The host left or the connection was lost.');
 }
 function leaveNet(){
-  const p = net.peer;
-  net.peer = null; net.conns = new Map(); net.hostConn = null; net.role = 'solo';
+  const c = net.client, role = net.role;
+  clearInterval(net.hb); clearInterval(net.joinT);
+  if (c){
+    if (role === 'host') pub('/all', { t:'hostgone' });
+    else if (role === 'client') pub('/host', { t:'leave', from:me.id });
+    setTimeout(() => { try { c.end(true); } catch(e){} }, 400);
+  }
+  net.client = null; net.role = 'solo';
   view = null;
-  try { p && p.destroy(); } catch(e){}
 }
 function stopRound(){
   musicStop(); stopClock(); clearInterval(nextTimer);
@@ -780,20 +900,38 @@ function onMsg(m){
       if (!$('lobby').classList.contains('on')) show('lobby');
       break;
     }
-    case 'start':
-      view = { players:m.players, settings:m.settings }; myTotal = 0;
+    case 'start': {
+      const keep = view && view.started ? view : {};
+      view = { ...keep, players:m.players, settings:m.settings, started:true };
+      const mine = m.players.find(p => p.id === me.id);
+      myTotal = mine && typeof mine.total === 'number' ? mine.total : 0;
+      if (!keep.started) $('mpErr').textContent = '';
       break;
-    case 'round': beginRound(m); break;
+    }
+    case 'round':
+      if (!view || (view.cur && view.cur.n >= m.n)) break;     // already playing this round
+      beginRound(m); break;
+    case 'hostgone':
+      if (net.role === 'client' && !(view && view.over)) lostHost('The host left the game.');
+      break;
     case 'status':
       $('hGuessed').textContent = `${m.n}/${m.of}`;
       if (submitted) $('waitMsg').textContent = `Waiting for other players… (${m.n}/${m.of} guessed)`;
       break;
     case 'left':
+      if (!view) break;
       view.players = m.players;
       flash(`${m.name} left the game`);
       break;
-    case 'reveal': showReveal(m); break;
-    case 'final': showFinal(m); break;
+    case 'reveal':
+      if (!view || view.revealed >= m.n) break;
+      view.revealed = m.n;
+      if (!view.cur || view.cur.n < m.n) view.cur = { n:m.n };
+      showReveal(m); break;
+    case 'final':
+      if (!view || view.over) break;
+      view.over = true;
+      showFinal(m); break;
     case 'error':
       if (view && view.players) { leaveNet(); stopRound(); goHome(m.msg); }
       else { show('mp'); mpError(m.msg); leaveNet(); }
@@ -1015,8 +1153,6 @@ function showFinal(m){
     }).join('');
     show('final'); sfx.final(iWon);
     if (iWon) confetti(240);
-    // everyone has the results now; close the connections shortly after
-    setTimeout(() => { if ($('final').classList.contains('on')) leaveNet(); }, 4000);
   }
 }
 
@@ -1053,7 +1189,7 @@ document.addEventListener('keydown', e => {
 });
 $('mapFab').addEventListener('click', () => { sfx.click(); $('game').classList.add('mapOpen'); });
 $('mapClose').addEventListener('click', () => { sfx.click(); $('game').classList.remove('mapOpen'); });
-addEventListener('beforeunload', () => { try { net.peer && net.peer.destroy(); } catch(e){} });
+addEventListener('pagehide', () => { if (net.role !== 'solo') leaveNet(); });
 
 if (!CONFIG.GOOGLE_MAPS_KEY) $('changeKeyP').style.display = ''; else $('changeKeyP').style.display = 'none';
 const key = CONFIG.GOOGLE_MAPS_KEY || store.get('gg_key');
