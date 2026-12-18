@@ -179,7 +179,7 @@ button{touch-action:manipulation}
 <!-- Multiplayer menu -->
 <div class="screen" id="mp">
   <h1>Multiplayer</h1>
-  <input id="nameIn" maxlength="16" placeholder="Your name" autocomplete="nickname">
+  <input id="nameIn" maxlength="16" placeholder="Your name" autocomplete="nickname" autocorrect="off">
   <div class="card">
     <h3>Create a game</h3>
     <div class="seg" id="pCount" aria-label="Players"><button data-v="2">2 players</button><button data-v="3">3 players</button><button data-v="4">4 players</button></div>
@@ -189,7 +189,7 @@ button{touch-action:manipulation}
   </div>
   <div class="card">
     <h3>Join a game</h3>
-    <input id="codeIn" maxlength="5" placeholder="CODE" autocomplete="off">
+    <input id="codeIn" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text">
     <button id="joinBtn">Join</button>
   </div>
   <p class="err" id="mpErr"></p>
@@ -203,6 +203,7 @@ button{touch-action:manipulation}
   <div class="row"><button class="alt" id="copyBtn">Copy code</button></div>
   <ul class="plist" id="plist"></ul>
   <p class="small" id="lobbyInfo"></p>
+  <p class="small" id="lobbyTip">Keep this page open while friends join. On a phone, copy the code, send it, then come straight back.</p>
   <button id="startBtn" disabled>Start game</button>
   <p class="small"><a href="#" id="lobbyLeave">Leave</a></p>
 </div>
@@ -670,7 +671,9 @@ function createGame(tries = 0){
   const peer = new Peer(PEER_PREFIX + code, { debug:0 });
   net.role = 'host'; net.peer = peer; net.code = code;
   me.id = 'host'; me.name = name;
+  keepAlive(peer); wakeOn();
   peer.on('open', () => {
+    if (G) return;                 // 'open' fires again after a reconnect
     newGame({ max:getPlayers(), time:getTime(), rounds:CONFIG.ROUNDS, mode });
     mpError('');
     show('lobby');
@@ -684,34 +687,60 @@ function createGame(tries = 0){
   });
   peer.on('error', err => {
     if (err.type === 'unavailable-id' && tries < 3){ leaveNet(); createGame(tries + 1); return; }
+    if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error') return;   // keepAlive reconnects
     if (net.role === 'host' && G && G.started) return;
-    mpError('Connection problem: ' + (err.type || 'unknown') + '. Try again.');
+    mpError('Connection problem (' + (err.type || 'unknown') + '). Try again.');
   });
 }
 function joinGame(){
   const name = myName(); if (!name){ mpError('Type your name first.'); $('nameIn').focus(); return; }
-  const code = $('codeIn').value.trim().toUpperCase();
+  const code = $('codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (code.length !== 5){ mpError('Type the 5-letter game code.'); $('codeIn').focus(); return; }
   if (!peerOK()) return;
   mpError('Joining…');
   leaveNet();
   const peer = new Peer({ debug:0 });
   net.role = 'client'; net.peer = peer; net.code = code; me.name = name;
+  keepAlive(peer); wakeOn();
+  let opened = false;
   peer.on('open', id => {
+    if (opened) return;            // 'open' fires again after a reconnect
+    opened = true;
     me.id = id;
+    mpError('Connecting to the game…');
     const conn = peer.connect(PEER_PREFIX + code, { reliable:true, serialization:'json' });
     net.hostConn = conn;
-    const timeout = setTimeout(() => { if (!view) { mpError('Could not reach that game. Check the code and try again.'); leaveNet(); } }, 12000);
-    conn.on('open', () => conn.send({ t:'hello', name }));
+    const timeout = setTimeout(() => { if (!view) { mpError('Could not connect. Make sure the host still has the game open on their screen, then try again. On mobile data, Wi-Fi may work better.'); leaveNet(); } }, 30000);
+    conn.on('open', () => { mpError('Joining…'); conn.send({ t:'hello', name }); });
     conn.on('data', d => { clearTimeout(timeout); onMsg(d); });
     conn.on('close', () => { if (net.role === 'client') lostHost(); });
   });
   peer.on('error', err => {
-    if (err.type === 'peer-unavailable') mpError('No game found with that code.');
+    if (err.type === 'peer-unavailable'){ mpError('No game found with that code. Check the code, and make sure the host still has the game open.'); leaveNet(); }
+    else if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error'){ /* keepAlive reconnects */ }
     else if (net.role === 'client' && view) lostHost();
-    else mpError('Connection problem: ' + (err.type || 'unknown') + '. Try again.');
+    else { mpError('Connection problem (' + (err.type || 'unknown') + '). Try again.'); leaveNet(); }
   });
 }
+// Phones pause pages in the background and drop the link to the PeerJS server.
+// Reconnect so the game code keeps working and players stay connected.
+function keepAlive(peer){
+  peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch(e){} }, 500); });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const p = net.peer;
+  if (p && p.disconnected && !p.destroyed){ try { p.reconnect(); } catch(e){} }
+  if (wakeWanted) wakeOn();
+});
+// Keep the screen awake during a game (iPhone iOS 16.4+, Android, most browsers)
+let wakeLock = null, wakeWanted = false;
+async function wakeOn(){
+  wakeWanted = true;
+  try { if ('wakeLock' in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch(e){}
+}
+function wakeOff(){ wakeWanted = false; try { wakeLock && wakeLock.release(); } catch(e){} wakeLock = null; }
+
 function lostHost(){
   leaveNet(); stopRound();
   goHome('The host left or the connection was lost.');
@@ -727,7 +756,7 @@ function stopRound(){
   if (G){ clearTimeout(G.deadline); clearTimeout(G.auto); }
 }
 function goHome(msg){
-  stopRound(); G = null;
+  stopRound(); G = null; wakeOff();
   if (net.role !== 'solo') leaveNet();
   $('homeText').textContent = msg || 'Look around Street View, then click on the map where you think you are. 5 rounds, up to 5000 points each.';
   show('home');
