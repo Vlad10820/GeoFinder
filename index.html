@@ -172,9 +172,7 @@ button{touch-action:manipulation}
   <h1>GeoGuess</h1>
   <p class="small" id="homeText">Look around Street View, then click on the map where you think you are. 5 rounds, up to 5000 points each.</p>
   <div class="row"><button id="soloBtn">Play solo</button><button id="mpBtn" class="alt">Multiplayer</button></div>
-  <div class="seg modes" role="radiogroup" aria-label="Where to play">
-    <button data-m="mostly">Mostly cities</button><button data-m="cities">Only cities</button><button data-m="anywhere">Anywhere</button>
-  </div>
+
   <div class="card" id="scores"><h3>Solo high score</h3><div id="bestNum">–</div><ol id="top"></ol></div>
   <p class="small" id="changeKeyP"><a href="#" id="changeKey">Change API key</a></p>
 </div>
@@ -187,7 +185,6 @@ button{touch-action:manipulation}
     <h3>Create a game</h3>
     <div class="seg" id="pCount" aria-label="Players"><button data-v="2">2 players</button><button data-v="3">3 players</button><button data-v="4">4 players</button></div>
     <div class="seg" id="tLimit" aria-label="Time per guess"><button data-v="30">30 s</button><button data-v="60">60 s</button><button data-v="90">90 s</button><button data-v="120">2 min</button></div>
-    <div class="seg modes" aria-label="Where to play"><button data-m="mostly">Mostly cities</button><button data-m="cities">Only cities</button><button data-m="anywhere">Anywhere</button></div>
     <button id="createBtn">Create game</button>
   </div>
   <div class="card">
@@ -387,17 +384,10 @@ function drawConf(){
 }
 
 /* ===================== Locations ===================== */
-const AREAS = [
-  [30,-120,47,-75,6],[44,-80,49,-64,2],[36,-9,59,30,8],[50,-5,57,1,2],
-  [33,130,40,141,3],[-30,-55,-8,-35,3],[-40,-70,-27,-57,2],[-38,138,-27,153,3],
-  [-34,18,-24,31,2],[17,-105,28,-97,2],[50,30,58,50,2],[7,98,19,104,1],
-  [-8,105,-6,114,1],[-46,167,-35,178,1],[-42,-73,-30,-70,1],[37,27,41,40,1],
-  [59,5,69,25,1],[4,-76,11,-72,1],[35,126,38,129,1]
-];
-const totalW = AREAS.reduce((s,a)=>s+a[4],0);
-// Continents → countries with good Street View → cities: [city, lat, lng]
-const CONTINENTS = [
-  ['Europe', [
+// Regions with how often they come up (percent), then their countries and cities: [city, lat, lng]
+// Change the numbers to see a region more or less often.
+const REGIONS = [
+  ['Europe', 40, [
     ['UK',[['London',51.507,-0.128],['Manchester',53.48,-2.242],['Edinburgh',55.953,-3.189],['Glasgow',55.864,-4.252],['Birmingham',52.486,-1.89],['Liverpool',53.408,-2.991]]],
     ['Ireland',[['Dublin',53.35,-6.26],['Cork',51.898,-8.471],['Galway',53.271,-9.057]]],
     ['France',[['Paris',48.857,2.352],['Lyon',45.764,4.835],['Marseille',43.296,5.37],['Bordeaux',44.838,-0.579],['Toulouse',43.605,1.444],['Nice',43.71,7.262],['Lille',50.629,3.057]]],
@@ -436,17 +426,47 @@ const CONTINENTS = [
     ['Russia',[['Moscow',55.756,37.617],['Saint Petersburg',59.934,30.336],['Kazan',55.796,49.108],['Yekaterinburg',56.838,60.597]]],
     ['Malta',[['Valletta',35.899,14.514]]]
   ]],
-  ['North America', [
+  ['East Asia', 22, [
+    ['Japan',[['Tokyo',35.682,139.759],['Osaka',34.694,135.502],['Kyoto',35.012,135.768],['Sapporo',43.062,141.354],['Fukuoka',33.59,130.402],['Nagoya',35.181,136.906],['Hiroshima',34.385,132.455]]],
+    ['South Korea',[['Seoul',37.567,126.978],['Busan',35.18,129.075],['Daegu',35.871,128.601],['Incheon',37.456,126.705]]],
+    ['Taiwan',[['Taipei',25.033,121.565],['Kaohsiung',22.627,120.301],['Taichung',24.148,120.674]]],
+    ['Hong Kong',[['Hong Kong',22.32,114.17]]]
+  ]],
+  ['USA & Canada', 11, [
     ['USA',[['New York',40.713,-74.006],['Los Angeles',34.052,-118.244],['Chicago',41.878,-87.63],['San Francisco',37.775,-122.419],['Miami',25.762,-80.192],['Seattle',47.606,-122.332],['Boston',42.36,-71.059],['Washington',38.907,-77.037],['Houston',29.76,-95.37],['New Orleans',29.951,-90.072],['Denver',39.739,-104.99],['Atlanta',33.749,-84.388],['Phoenix',33.448,-112.074],['Philadelphia',39.953,-75.165],['Dallas',32.777,-96.797],['Minneapolis',44.978,-93.265],['Nashville',36.163,-86.781],['San Diego',32.716,-117.161],['Las Vegas',36.17,-115.14]]],
-    ['Canada',[['Toronto',43.653,-79.383],['Montreal',45.502,-73.567],['Vancouver',49.283,-123.121],['Calgary',51.045,-114.072],['Ottawa',45.421,-75.697],['Quebec City',46.813,-71.208],['Halifax',44.649,-63.576]]],
+    ['Canada',[['Toronto',43.653,-79.383],['Montreal',45.502,-73.567],['Vancouver',49.283,-123.121],['Calgary',51.045,-114.072],['Ottawa',45.421,-75.697],['Quebec City',46.813,-71.208],['Halifax',44.649,-63.576]]]
+  ]],
+  ['Southeast Asia', 7, [
+    ['Singapore',[['Singapore',1.29,103.852]]],
+    ['Thailand',[['Bangkok',13.756,100.502],['Chiang Mai',18.788,98.985],['Phuket',7.88,98.392]]],
+    ['Malaysia',[['Kuala Lumpur',3.139,101.687],['George Town',5.414,100.329],['Johor Bahru',1.492,103.741]]],
+    ['Indonesia',[['Jakarta',-6.208,106.846],['Bandung',-6.917,107.619],['Surabaya',-7.257,112.752],['Denpasar',-8.67,115.212],['Yogyakarta',-7.797,110.37]]],
+    ['Philippines',[['Manila',14.6,120.984],['Cebu City',10.316,123.885],['Davao',7.19,125.455]]],
+    ['Cambodia',[['Phnom Penh',11.556,104.928]]]
+  ]],
+  ['Oceania', 6, [
+    ['Australia',[['Sydney',-33.869,151.209],['Melbourne',-37.814,144.963],['Brisbane',-27.47,153.026],['Perth',-31.95,115.86],['Adelaide',-34.929,138.601],['Hobart',-42.882,147.327],['Canberra',-35.281,149.13]]],
+    ['New Zealand',[['Auckland',-36.848,174.763],['Wellington',-41.287,174.776],['Christchurch',-43.532,172.637],['Queenstown',-45.031,168.663]]]
+  ]],
+  ['South & West Asia', 6, [
+    ['India',[['Mumbai',19.076,72.878],['Bengaluru',12.972,77.595],['Delhi',28.614,77.209],['Chennai',13.083,80.27],['Hyderabad',17.385,78.487]]],
+    ['Sri Lanka',[['Colombo',6.927,79.861],['Kandy',7.291,80.634]]],
+    ['Bangladesh',[['Dhaka',23.81,90.412]]],
+    ['Mongolia',[['Ulaanbaatar',47.886,106.906]]],
+    ['Kazakhstan',[['Almaty',43.222,76.851],['Astana',51.169,71.449]]],
+    ['Kyrgyzstan',[['Bishkek',42.875,74.57]]],
+    ['Israel',[['Tel Aviv',32.085,34.781],['Jerusalem',31.768,35.214],['Haifa',32.794,34.99]]],
+    ['Jordan',[['Amman',31.954,35.911]]],
+    ['UAE',[['Dubai',25.205,55.271],['Abu Dhabi',24.454,54.377]]],
+    ['Qatar',[['Doha',25.286,51.531]]]
+  ]],
+  ['Latin America', 5, [
     ['Mexico',[['Mexico City',19.433,-99.133],['Guadalajara',20.659,-103.349],['Monterrey',25.686,-100.316],['Puebla',19.041,-98.206],['Mérida',20.967,-89.623]]],
     ['Guatemala',[['Guatemala City',14.634,-90.507]]],
     ['Costa Rica',[['San José',9.928,-84.091]]],
     ['Panama',[['Panama City',8.983,-79.517]]],
     ['Dominican Republic',[['Santo Domingo',18.486,-69.931]]],
-    ['Puerto Rico',[['San Juan',18.466,-66.106]]]
-  ]],
-  ['South America', [
+    ['Puerto Rico',[['San Juan',18.466,-66.106]]],
     ['Colombia',[['Bogotá',4.711,-74.072],['Medellín',6.244,-75.581],['Cali',3.452,-76.532],['Cartagena',10.391,-75.479]]],
     ['Ecuador',[['Quito',-0.181,-78.468],['Guayaquil',-2.17,-79.922]]],
     ['Peru',[['Lima',-12.046,-77.043],['Arequipa',-16.409,-71.537],['Cusco',-13.532,-71.967]]],
@@ -456,33 +476,7 @@ const CONTINENTS = [
     ['Uruguay',[['Montevideo',-34.901,-56.164]]],
     ['Brazil',[['São Paulo',-23.551,-46.633],['Rio de Janeiro',-22.907,-43.173],['Brasília',-15.794,-47.882],['Salvador',-12.977,-38.501],['Curitiba',-25.428,-49.273],['Porto Alegre',-30.035,-51.218],['Recife',-8.047,-34.877],['Belo Horizonte',-19.917,-43.935]]]
   ]],
-  ['Asia', [
-    ['Japan',[['Tokyo',35.682,139.759],['Osaka',34.694,135.502],['Kyoto',35.012,135.768],['Sapporo',43.062,141.354],['Fukuoka',33.59,130.402],['Nagoya',35.181,136.906],['Hiroshima',34.385,132.455]]],
-    ['South Korea',[['Seoul',37.567,126.978],['Busan',35.18,129.075],['Daegu',35.871,128.601],['Incheon',37.456,126.705]]],
-    ['Taiwan',[['Taipei',25.033,121.565],['Kaohsiung',22.627,120.301],['Taichung',24.148,120.674]]],
-    ['Hong Kong',[['Hong Kong',22.32,114.17]]],
-    ['Singapore',[['Singapore',1.29,103.852]]],
-    ['Thailand',[['Bangkok',13.756,100.502],['Chiang Mai',18.788,98.985],['Phuket',7.88,98.392]]],
-    ['Malaysia',[['Kuala Lumpur',3.139,101.687],['George Town',5.414,100.329],['Johor Bahru',1.492,103.741]]],
-    ['Indonesia',[['Jakarta',-6.208,106.846],['Bandung',-6.917,107.619],['Surabaya',-7.257,112.752],['Denpasar',-8.67,115.212],['Yogyakarta',-7.797,110.37]]],
-    ['Philippines',[['Manila',14.6,120.984],['Cebu City',10.316,123.885],['Davao',7.19,125.455]]],
-    ['Cambodia',[['Phnom Penh',11.556,104.928]]],
-    ['Sri Lanka',[['Colombo',6.927,79.861],['Kandy',7.291,80.634]]],
-    ['Bangladesh',[['Dhaka',23.81,90.412]]],
-    ['India',[['Mumbai',19.076,72.878],['Bengaluru',12.972,77.595],['Delhi',28.614,77.209],['Chennai',13.083,80.27],['Hyderabad',17.385,78.487]]],
-    ['Mongolia',[['Ulaanbaatar',47.886,106.906]]],
-    ['Kazakhstan',[['Almaty',43.222,76.851],['Astana',51.169,71.449]]],
-    ['Kyrgyzstan',[['Bishkek',42.875,74.57]]],
-    ['Israel',[['Tel Aviv',32.085,34.781],['Jerusalem',31.768,35.214],['Haifa',32.794,34.99]]],
-    ['Jordan',[['Amman',31.954,35.911]]],
-    ['UAE',[['Dubai',25.205,55.271],['Abu Dhabi',24.454,54.377]]],
-    ['Qatar',[['Doha',25.286,51.531]]]
-  ]],
-  ['Oceania', [
-    ['Australia',[['Sydney',-33.869,151.209],['Melbourne',-37.814,144.963],['Brisbane',-27.47,153.026],['Perth',-31.95,115.86],['Adelaide',-34.929,138.601],['Hobart',-42.882,147.327],['Canberra',-35.281,149.13]]],
-    ['New Zealand',[['Auckland',-36.848,174.763],['Wellington',-41.287,174.776],['Christchurch',-43.532,172.637],['Queenstown',-45.031,168.663]]]
-  ]],
-  ['Africa', [
+  ['Africa', 3, [
     ['South Africa',[['Cape Town',-33.925,18.424],['Johannesburg',-26.204,28.047],['Durban',-29.858,31.022],['Pretoria',-25.747,28.229],['Gqeberha',-33.961,25.602]]],
     ['Kenya',[['Nairobi',-1.292,36.822],['Mombasa',-4.043,39.668]]],
     ['Ghana',[['Accra',5.604,-0.187],['Kumasi',6.688,-1.624]]],
@@ -497,39 +491,37 @@ const CONTINENTS = [
     ['Eswatini',[['Mbabane',-26.305,31.136]]]
   ]]
 ];
-function randomPoint(){
-  let r = Math.random() * totalW, a;
-  for (a of AREAS){ r -= a[4]; if (r <= 0) break; }
-  return { lat: a[0] + Math.random()*(a[2]-a[0]), lng: a[1] + Math.random()*(a[3]-a[1]) };
-}
-// 1) a random continent, 2) a random country on it, 3) a random city in that country,
-// 4) a random spot around the city (bell curve: half within ~7 km, 90% within ~13 km, max 40 km)
+// 1) a region (weighted: lots of Europe and East Asia), 2) a random country in it,
+// 3) a random city in that country, 4) a random spot close to the city centre
+//    (bell curve: half within ~3.5 km, 90% within ~6.5 km, never more than 12 km out)
 const pick = a => a[Math.floor(Math.random() * a.length)];
+const REGION_TOTAL = REGIONS.reduce((t, r) => t + r[1], 0);
+function pickRegion(){
+  let x = Math.random() * REGION_TOTAL;
+  for (const r of REGIONS){ x -= r[1]; if (x < 0) return r; }
+  return REGIONS[0];
+}
 function cityPoint(country){
   const [cname, cities] = country;
   const [name, lat, lng] = pick(cities);
   const g = Math.sqrt(-2 * Math.log(1 - Math.random()));
-  const d = Math.min(40, g * 6), ang = Math.random() * 2 * Math.PI;
+  const d = Math.min(12, g * 3), ang = Math.random() * 2 * Math.PI;
   return { c:[name, cname, lat, lng], d, p: { lat: lat + d/111 * Math.cos(ang), lng: lng + d/(111*Math.cos(lat*Math.PI/180)) * Math.sin(ang) } };
 }
-async function findPano(mode){
-  const useCity = mode === 'cities' || (mode === 'mostly' && Math.random() < .8);
-  const continent = pick(CONTINENTS)[1];     // the continent stays the same for this round
+async function findPano(){
+  const region = pickRegion()[2];          // the region stays the same for this round
   let country = null, tries = 0;
   for (let i = 0; i < 40; i++){
-    let loc, radius = 50000, place = null;
-    if (useCity){
-      // stay in the same country for a few tries, so places with less coverage still get their fair turn
-      if (!country || tries >= 6){ country = pick(continent); tries = 0; }
-      tries++;
-      const r = cityPoint(country); loc = r.p; place = r.c; radius = r.d < 12 ? 1000 : 3000;
-    }
-    else loc = randomPoint();
+    // stay in the same country for a few tries, so places with less coverage still get their fair turn
+    if (!country || tries >= 6){ country = pick(region); tries = 0; }
+    tries++;
+    const r = cityPoint(country);
     try {
-      const { data } = await svc.getPanorama({ location: loc, radius,
+      // search only a short distance, so we land on city streets and not on a highway outside town
+      const { data } = await svc.getPanorama({ location: r.p, radius: 600,
         source: google.maps.StreetViewSource.OUTDOOR, preference: google.maps.StreetViewPreference.NEAREST });
       if (data && data.location && (!data.copyright || /Google/.test(data.copyright)))
-        return { pano: data.location.pano, lat: data.location.latLng.lat(), lng: data.location.latLng.lng(), place };
+        return { pano: data.location.pano, lat: data.location.latLng.lat(), lng: data.location.latLng.lng(), place: r.c };
     } catch(e) {}
   }
   throw new Error('none');
@@ -596,13 +588,6 @@ function initMaps(){
 }
 
 /* ===================== Settings controls ===================== */
-let mode = ['mostly','cities','anywhere'].includes(store.get('gg_mode2')) ? store.get('gg_mode2') : 'mostly';
-function setMode(m){
-  mode = m; store.set('gg_mode2', m);
-  document.querySelectorAll('.modes button').forEach(b => { b.classList.toggle('sel', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); });
-}
-setMode(mode);
-document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => { setMode(b.dataset.m); sfx.click(); }));
 function seg(id, key, def){
   const el = $(id); let val = store.get(key) || def;
   const paint = () => el.querySelectorAll('button').forEach(b => { b.classList.toggle('sel', b.dataset.v === val); b.setAttribute('aria-pressed', b.dataset.v === val); });
@@ -736,7 +721,7 @@ async function nextRound(){
   clearTimeout(G.auto);
   G.round++; G.guesses = {};
   let loc;
-  try { loc = await findPano(G.settings.mode); }
+  try { loc = await findPano(); }
   catch(e){ broadcast({ t:'error', msg:'Could not find a location. Please start a new game.' }); return; }
   if (!G) return;
   G.cur = { ...loc };                       // the answer stays with the host
@@ -810,7 +795,7 @@ async function createGame(){
     const m = parse(payload);
     if (m && typeof m.from === 'string' && m.from !== me.id) hostHandle(m.from.slice(0, 40), m);
   });
-  newGame({ max:getPlayers(), time:getTime(), rounds:CONFIG.ROUNDS, mode });
+  newGame({ max:getPlayers(), time:getTime(), rounds:CONFIG.ROUNDS });
   mpError('');
   show('lobby');
   broadcast(lobbyMsg());
@@ -902,7 +887,7 @@ function goHome(msg){
 function playSolo(){
   leaveNet();
   net.role = 'solo'; me.id = 'me'; me.name = 'You';
-  newGame({ max:1, time:0, rounds:CONFIG.ROUNDS, mode });
+  newGame({ max:1, time:0, rounds:CONFIG.ROUNDS });
   hostStart();
 }
 
@@ -971,8 +956,7 @@ function renderLobby(m){
                  : `<li class="empty"><span class="dot" style="background:none"></span>Waiting for player…</li>`);
   }
   $('plist').innerHTML = slots.join('');
-  const modeName = { mostly:'mostly cities', cities:'only cities', anywhere:'anywhere' }[m.settings.mode] || '';
-  $('lobbyInfo').textContent = `${m.players.length}/${max} players · ${m.settings.time} seconds per guess · ${m.settings.rounds} rounds · ${modeName}`;
+  $('lobbyInfo').textContent = `${m.players.length}/${max} players · ${m.settings.time} seconds per guess · ${m.settings.rounds} rounds`;
   const isHost = net.role === 'host';
   $('startBtn').style.display = isHost ? '' : 'none';
   const n = m.players.length;
